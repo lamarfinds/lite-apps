@@ -1,0 +1,59 @@
+# Baut die Content Factory Lite auf einem Mac von GitHub und legt sie unter „Releases“ zum Herunterladen ab.
+# Startet von selbst, wenn sich der Code ändert, oder unter „Actions“ mit „Run workflow“.
+name: App bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ["content-factory-lite/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # nur, um die fertige App abzulegen
+
+concurrency:
+  group: app
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-26 # die Spracherkennung gibt es erst hier
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: content-factory-lite
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Pakete laden
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install --quiet node ffmpeg
+          npm ci
+
+      - name: Prüfungen
+        run: node --test
+
+      - name: App bauen
+        run: ./bauen.sh
+
+      - name: Startet sie?
+        run: |
+          "release/mac-arm64/Content Factory Lite.app/Contents/MacOS/Content Factory Lite" &
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null http://127.0.0.1:3021/
+          kill %1
+
+      - name: Zum Herunterladen ablegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p "paket/Content Factory Lite"
+          ditto "release/mac-arm64/Content Factory Lite.app" "paket/Content Factory Lite/Content Factory Lite.app"
+          cp "Zuerst lesen.txt" "paket/Content Factory Lite/"
+          zip="Content-Factory-Lite-$version.zip"
+          ditto -c -k --keepParent "paket/Content Factory Lite" "$zip"
+          mkdir probe && ditto -x -k "$zip" probe
+          codesign --verify --deep --strict "probe/Content Factory Lite/Content Factory Lite.app"
+          gh release create "v$version-$GITHUB_RUN_NUMBER" "$zip" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "Für Macs mit Apple-Chip (M1 oder neuer). ZIP-Datei laden, doppelklicken und dann „Zuerst lesen.txt“ öffnen. Dort steht, wie du die App beim ersten Mal startest."

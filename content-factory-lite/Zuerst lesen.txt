@@ -1,0 +1,27 @@
+Content Factory Lite 1.0.0
+
+Was es ist
+Ein Schnittprogramm für kurze Videos (TikTok, Reels, Shorts) mit Untertiteln, Stickern, Effekten und Slideshows. Es startet leer. Dein Logo trägst du als Wort ein, zum Beispiel in der Slideshow unter „Dein Logo“.
+
+Was du brauchst
+Einen Mac mit Apple-Chip (M1 oder neuer) und am besten macOS 15 oder neuer. Automatische Untertitel gehen erst ab macOS 26.
+
+Installieren
+1. „Content Factory Lite“ in den Ordner „Programme“ ziehen.
+2. Doppelklicken. Der Mac meldet, dass er die App nicht prüfen kann. Sie ist nicht bei Apple angemeldet.
+3. Systemeinstellungen öffnen, dann „Datenschutz & Sicherheit“. Ganz unten bei „Content Factory Lite“ auf „Dennoch öffnen“ klicken.
+Mach das nur, wenn du die Datei direkt von jemandem hast, dem du vertraust.
+
+Gut zu wissen
+Beim ersten Export lädt die App einmal einen Baustein aus dem Internet (etwa 100 MB).
+Importieren, schneiden und exportieren geht sofort. Für GIFs, Rückwärts-Videos und „Hintergrund entfernen“ bei Videos braucht die App das ganze FFmpeg. Mit Homebrew (brew.sh) geht das im Terminal so: brew install ffmpeg
+
+Deine Daten
+Videos und Projekte liegen im Ordner „Filme“ unter „Content Factory Lite“. Es gibt kein Konto, und nichts wird hochgeladen.
+
+Wieder entfernen
+Die App und den Ordner „Content Factory Lite“ in den Papierkorb legen.
+
+Bitte beachten
+Du darfst die App kostenlos weitergeben, aber nicht verkaufen. Firmen mit mehr als 3 Leuten brauchen eine Lizenz von Remotion (remotion.dev/license). Alle Lizenzen: in der App unter Contents/Resources/app/LIZENZEN.txt.
+Benutzung auf eigene Verantwortung.

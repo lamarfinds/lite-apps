@@ -23,4 +23,6 @@ if (done.status !== 'done') process.exit(1);
 const [made] = await call('/api/exports');
 if (!(made.size > 20000)) throw new Error(`Das Video ist leer: ${JSON.stringify(made)}`);
 const gif = await call('/api/werkzeug/video', 'POST', { id: `medien/${m.url.split('/').at(-1)}`, name: 'x', art: 'gif', von: 0, dauer: 1 });
-console.log('GIF', JSON.stringify(await until(`/api/werkzeug/${gif.id}`, 60000))); // ohne ganzes FFmpeg kommt hier ein Hinweis, das ist richtig
+const g = await until(`/api/werkzeug/${gif.id}`, 60000);
+console.log('GIF', JSON.stringify(g));
+if (g.status === 'error' && !/FFmpeg/.test(g.error)) throw new Error('Beim GIF fehlt der Hinweis auf FFmpeg.'); // ohne ganzes FFmpeg ist ein Hinweis richtig

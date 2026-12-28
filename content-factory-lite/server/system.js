@@ -21,7 +21,7 @@ export const run = (cmd, args, opt) => exec(cmd, args, { windowsHide: true, ...o
 });
 export const spawn = (cmd, args, opt) => start(cmd, args, { windowsHide: true, ...opt });
 // Das FFmpeg von Remotion kennt nicht jeden Filter. Auf dem Mac sagt das server/ersatz/ffmpeg.
-const LACKS = /No such filter|Unknown (encoder|decoder)|Filter not found|Requested output format .* is not/i;
+const LACKS = /No such filter|No option name near|Error parsing filterchain|Unknown (encoder|decoder)|Filter not found|Requested output format .* is not/i;
 export const ffmpegError = (text) => (WIN && LACKS.test(text) ? NEED : text);
 
 export const H264 = MAC ? ['-c:v', 'h264_videotoolbox', '-allow_sw', '1'] : ['-c:v', 'libx264', '-preset', 'veryfast'];

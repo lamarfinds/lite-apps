@@ -26,8 +26,10 @@ env:
 jobs:
   mac:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26 # die Spracherkennung gibt es erst hier
+    runs-on: macos-15 # Rechner mit macOS 26 waren bei GitHub oft vergeben
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app # nur Xcode 26 kann die Spracherkennung bauen
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -42,7 +44,9 @@ jobs:
         run: node --test
 
       - name: App bauen
-        run: ./bauen.sh
+        run: |
+          ./bauen.sh
+          test -x server/bin/cf-sprache
 
       - name: Startet sie und exportiert sie?
         run: |
@@ -63,7 +67,7 @@ jobs:
           ditto -c -k --keepParent "paket/Content Factory Lite" "$zip"
           mkdir probe && ditto -x -k "$zip" probe
           codesign --verify --deep --strict "probe/Content Factory Lite/Content Factory Lite.app"
-          tag="v$version-$GITHUB_RUN_NUMBER"
+          tag="v$version"
           gh release create "$tag" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "$HINWEIS" || gh release view "$tag"
           gh release upload "$tag" "$zip" --clobber
 
@@ -116,6 +120,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          tag="v$version-$GITHUB_RUN_NUMBER"
+          tag="v$version"
           gh release create "$tag" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "$HINWEIS" || gh release view "$tag"
           gh release upload "$tag" release/*-Windows.exe --clobber

@@ -1,5 +1,6 @@
 // Alles, wohin man springen kann: Bereiche, Werkzeuge und Alben der Library. Daraus bestehen die Leiste, die Links für Widgets
 // und Kurzbefehle (contentfactory://bibliothek) und die Startseite der Einstellungen.
+import { WIN } from './system.js';
 import { Captions, Clapperboard, Clock, Eraser, FileText, FileVideo, Film, FolderHeart, GalleryHorizontal, Images, Lightbulb, Megaphone, Plus, QrCode, Scale, Settings, ShieldCheck, Shirt, Sticker, Wrench } from 'lucide-react';
 import { useUi } from '../state/store.js';
 
@@ -26,7 +27,7 @@ export const ZIELE = [
   { id: 'qr', name: 'QR-Code', icon: QrCode, group: 'Werkzeuge', go: tool('qr') },
   { id: 'recht', name: 'EU-Check', icon: Scale, group: 'Werkzeuge', go: tool('recht') },
   { id: 'sicherung', name: 'Sicherung', icon: ShieldCheck, group: 'Einstellungen', go: area('settings', { settings: 'sicherung' }) },
-];
+].filter((z) => !WIN || !['freistellen', 'untertitel'].includes(z.id));
 export const zielOf = (id) => ZIELE.find((z) => z.id === id);
 export const START_BAR = ['projekte', 'editor', 'bibliothek', 'ideen'];
 export const START_TOP = ['projekte', 'editor', 'bibliothek', 'werkzeuge', 'slideshow', 'ideen'];

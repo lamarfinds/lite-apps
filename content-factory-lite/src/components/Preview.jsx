@@ -1,3 +1,4 @@
+import { WIN } from '../lib/system.js';
 import { useLoad } from '../state/laden.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Player } from '@remotion/player';
@@ -102,7 +103,7 @@ function OverlayHandles({ w, h, compW }) {
     e.preventDefault();
     if (rec) return record(e, c, w, h);
     const ed = useEditor.getState();
-    if (e.metaKey || e.shiftKey) return ed.select(c.id, true);
+    if (e.metaKey || (WIN && e.ctrlKey) || e.shiftKey) return ed.select(c.id, true);
     ed.select(c.id);
     if (isLocked(project, c.track)) return;
     ed.snapshot();

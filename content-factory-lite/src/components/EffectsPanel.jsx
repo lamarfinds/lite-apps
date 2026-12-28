@@ -1,4 +1,5 @@
 // Fertige Effekte: ein Klick legt am Playhead die passenden Ebenen an (ohne Sounds, die kommen aus dem SFX-Tab).
+import { WIN } from '../lib/system.js';
 import { useState } from 'react';
 import { UserRound } from 'lucide-react';
 import { clipFromText, uid, useEditor } from '../state/store.js';
@@ -115,7 +116,7 @@ export function applyEffect(fx) {
   ed.setProject({ clips: [...p.clips.map((c) => (r.update && c.id === r.update[0] ? { ...c, ...r.update[1] } : c)), ...clips] });
   const first = clips.find((c) => c.kind === 'text' || c.kind === 'graphic') ?? clips[0];
   if (first) ed.select(first.id);
-  if (fx.person) {
+  if (fx.person && !WIN) {
     const v = videoAt(p, t);
     if (v?.kind === 'video' && !v.personSrc) cutoutVideo(v.src); // Person automatisch freistellen
   }
@@ -124,7 +125,7 @@ export function applyEffect(fx) {
 function probe(fx) {
   const p = useEditor.getState().project, t = currentTime(), made = fx.make(p, t), v = videoAt(p, t);
   if (made.error) return { note: made.error };
-  return overVideo(Array.isArray(made) ? made : made.clips ?? [], made.update, fx.person && v?.kind === 'video' && !v.personSrc ? 'Beim Einsetzen wirst du freigestellt und stehst davor.' : '');
+  return overVideo(Array.isArray(made) ? made : made.clips ?? [], made.update, !WIN && fx.person && v?.kind === 'video' && !v.personSrc ? 'Beim Einsetzen wirst du freigestellt und stehst davor.' : '');
 }
 
 export default function EffectsPanel() {

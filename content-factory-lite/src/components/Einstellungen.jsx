@@ -1,4 +1,5 @@
 // Einstellungen: Leiste, Profile, Sicherung, andere Geräte, Links für Widgets und Kurzbefehle, Aussehen.
+import { WIN } from '../lib/system.js';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Archive, Check, Cloud, Copy, Download, FolderOpen, FolderSync, GripVertical, History, Loader2, Minus, Pencil, Plus, RotateCcw, ShieldCheck, Smartphone } from 'lucide-react';
@@ -124,7 +125,7 @@ export default function Einstellungen() {
       </> })}
       {Card({ id: 'sicherung', title: 'Sicherung', children: <Backup /> })}
       {fern === false && Card({ id: 'geraete', title: 'Handy und iPad', children: <><p className="muted small">Die Content Factory Lite läuft auch im Browser auf deinem Handy oder iPad, solange beide im selben WLAN sind und der Mac an ist.</p><button className="btn" onClick={openPhone}><Smartphone size={15} /> Gerät verbinden</button></> })}
-      {fern === false && Card({ id: 'links', title: 'Kurzbefehle', children: <Links /> })}
+      {fern === false && !WIN && Card({ id: 'links', title: 'Kurzbefehle', children: <Links /> })}
       {Card({ id: 'aussehen', title: 'Aussehen', children: <Seg label="Aussehen" value={theme} onChange={(v) => useUi.setState({ theme: v })} options={[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']]} /> })}
       {Card({ id: 'toene', title: 'Töne', children: <><Switch on={tones} onChange={(toene) => { useUi.setState({ toene }); if (toene) klang('da'); }}>Kleine Töne, wenn etwas geklappt hat oder nicht</Switch>
         {finger && <><Switch on={feels} onChange={(tippen) => useUi.setState({ tippen })}>Kurz vibrieren</Switch><p className="muted small">Steht das Gerät auf stumm, bleiben die Töne still.</p></>}</> })}

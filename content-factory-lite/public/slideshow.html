@@ -1153,7 +1153,8 @@ async function tlBuild(){
   S={...S,rs:'tier',sample:false,fol:1,sel:0,mod:null,slides:[title,...slides]};
   tlItems=[];$('tl').close();all();toast(`Titelkarte und ${n} Karten sind fertig`);
 }
-if(CF){$('tlb').hidden=false}
+const WIN='win' in document.documentElement.dataset; // Windows-Fassung (vite.config.js): das Ausschneiden kommt vom Mac
+if(CF&&!WIN){$('tlb').hidden=false}
 $('tlb').addEventListener('click',()=>tlOpen());
 $('tlf').addEventListener('change',e=>{tlAdd(e.target.files);e.target.value=''});
 $('tlx').addEventListener('click',()=>$('tl').close());
@@ -1350,7 +1351,7 @@ async function cropFrame(s){
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',async e=>{
   e.preventDefault();const fs=e.dataTransfer.files,f=fs[0];if(!f)return;
-  if($('tl').open||(CF&&fs.length>1)){tlOpen(fs);return} // mehrere Fotos auf einmal: Tier-Liste
+  if($('tl').open||(CF&&!WIN&&fs.length>1)){tlOpen(fs);return} // mehrere Fotos auf einmal: Tier-Liste
   const s=cur(),m=M[s.type].find(q=>q[3].includes('i'));if(!m){toast('Diese Folie hat keinen Platz für ein Bild');return}
   try{await putImg(s,f);setM(s,m[0],{off:false});S.mod=m[0];edited();editor();strip();redraw()}
   catch{toast('Dieses Bild geht nicht. JPG oder PNG nehmen.')}

@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
+import { MAC, RECHNER, heic as fromHeic, openPath, reveal } from './system.js';
 
 const PICTURE = /\.(jpe?g|png|webp|heic|heif)$/i;
 const MOVING = /\.gif$/i;
@@ -95,7 +96,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
     const pack = s.sticker ? new Set(readJson(path.join(s.root, '.paket.json'), [])) : null; // mitgelieferte Sticker haben kein eigenes Datum, sie kommen zuletzt
     return files.map((f) => {
       const name = niceName(f.rel);
-      return { id: `${s.id}/${f.rel.split(path.sep).join('/')}`, name, art: kindOf(f.rel, s.sticker, s.any), at: pack?.has(f.rel.normalize('NFC')) ? 0 : f.at, size: f.size,
+      return { id: `${s.id}/${f.rel.split(path.sep).join('/')}`, name, art: kindOf(f.rel, s.sticker, s.any), at: pack?.has(f.rel.split(path.sep).join('/').normalize('NFC')) ? 0 : f.at, size: f.size,
         ordner: path.dirname(f.rel) === '.' ? null : path.dirname(f.rel).split(path.sep)[0] };
     }).filter(Boolean);
   }
@@ -182,7 +183,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
     if (!making.has(out)) making.set(out, slot(async () => {
       await fsp.mkdir(cacheDir, { recursive: true });
       const tmp = out.replace(/\.(\w+)$/, '.tmp.$1');
-      if (/\.hei[cf]$/i.test(abs)) await run('sips', ['-s', 'format', 'jpeg', '-Z', '480', abs, '--out', tmp]);
+      if (/\.hei[cf]$/i.test(abs)) await fromHeic(abs, tmp, 'jpeg', 480);
       else await run('ffmpeg', ['-y', '-v', 'error', ...(FILM.test(abs) ? ['-ss', '0.4'] : []), '-i', abs, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", ...(clear ? [] : ['-q:v', '4']), tmp]);
       if (!fs.existsSync(tmp)) await run('ffmpeg', ['-y', '-v', 'error', '-i', abs, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", tmp]); // Clip kürzer als 0,4 s
       await fsp.rename(tmp, out);
@@ -194,6 +195,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
   async function paper(abs, st, px = 480) {
     const out = path.join(cacheDir, `${createHash('sha1').update(`${abs}|${st.mtimeMs}|${st.size}`).digest('hex')}${px === 480 ? '' : `-${px}`}.png`);
     if (fs.existsSync(out)) return out;
+    if (!MAC) throw new Error('Eine Vorschau von Dokumenten gibt es nur auf dem Mac.');
     if (!making.has(out)) making.set(out, slot(async () => {
       const dir = `${out}.d`;
       try {
@@ -238,13 +240,13 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
           out.push(await addMedia(tmp, `${name}${pdf ? '.png' : ext}`, woher && !woher.eigen ? { herkunft: { url: woher.url, von: woher.von } } : undefined));
         } else {
           const base = ziel === 'ton' ? path.join(dirs.library, 'sounds') : path.join(dirs.library, 'stickers');
-          if (abs.startsWith(fs.realpathSync(base) + path.sep)) { out.push({ ok: path.relative(fs.realpathSync(dirs.library), abs) }); continue; }
+          if (abs.startsWith(fs.realpathSync(base) + path.sep)) { out.push({ ok: path.relative(fs.realpathSync(dirs.library), abs).split(path.sep).join('/') }); continue; }
           if ((ziel === 'ton') !== (art === 'ton') || art === 'datei') throw new Error(ziel === 'ton' ? 'ist kein Ton' : 'ist kein Bild');
           const dir = path.join(base, s.own ? 'Eigene' : s.name.replace(/[/\\:*?"<>|]/g, '').slice(0, 40) || 'Eigene');
           await fsp.mkdir(dir, { recursive: true });
           const heic = /\.hei[cf]$/i.test(ext), dest = freeFile(dir, name.replace(/[/\\:*?"<>|\x00-\x1f]/g, ' ').trim().slice(0, 60) || 'Bild', heic ? '.png' : ext);
-          if (heic) await run('sips', ['-s', 'format', 'png', abs, '--out', dest]); else await fsp.copyFile(abs, dest, fs.constants.COPYFILE_FICLONE);
-          out.push({ ok: path.relative(dirs.library, dest) });
+          if (heic) await fromHeic(abs, dest, 'png'); else await fsp.copyFile(abs, dest, fs.constants.COPYFILE_FICLONE);
+          out.push({ ok: path.relative(dirs.library, dest).split(path.sep).join('/') });
         }
       } catch (e) { out.push({ error: `${known.get(id) ?? 'Datei'}: ${e.stderr?.trim().split('\n').pop() || e.message}` }); }
     }
@@ -290,7 +292,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
               : ['dateien', path.join(dirs.library, 'dateien'), path.join(dirs.library, 'dateien', bereich)];
       await fsp.mkdir(dir, { recursive: true });
       const heic = sticker && /\.hei[cf]$/.test(ext), free = cut && PICTURE.test(name), dest = freeFile(dir, base, free || heic ? '.png' : ext);
-      if (free) await run(await vision(), ['photo', looks, dest]); else if (heic) await run('sips', ['-s', 'format', 'png', looks, '--out', dest]); else await fsp.rename(looks, dest);
+      if (free) await run(await vision(), ['photo', looks, dest]); else if (heic) await fromHeic(looks, dest, 'png'); else await fsp.rename(looks, dest);
       return idIn(source, root, dest);
     } finally { await fsp.rm(looks, { force: true }); }
   }
@@ -354,7 +356,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
   });
   // Am Mac im passenden Programm öffnen. Alles, was selbst ein Programm sein könnte, wird nur im Finder gezeigt.
   app.post('/api/sammlung/oeffnen', async (req, res) => {
-    try { const { abs } = fileOf(req.body?.id); await run('/usr/bin/open', OPENS.test(abs) && !req.body?.finder ? [abs] : ['-R', abs]); res.json({ ok: true }); } catch (e) { fail(res, e); }
+    try { const { abs } = fileOf(req.body?.id); await (OPENS.test(abs) && !req.body?.finder ? openPath : reveal)(abs); res.json({ ok: true }); } catch (e) { fail(res, e); }
   });
   // Dateien, die am Mac auf das Symbol im Dock gezogen oder über einen Kurzbefehl geöffnet werden: als Kopie in die Library
   globalThis.__cfAdd = async (paths) => {
@@ -370,7 +372,7 @@ export function setupLibrary({ app, dirs, mediaIndex, config, saveConfig, readJs
       if (!dir) return res.json({ ok: false });
       const list = config().ordner ?? [];
       if ([...sources().filter((s) => !s.extra).map((s) => s.root), ...list.map((o) => o.path)].some((r) => r === dir)) throw new Error('Dieser Ordner ist schon dabei.');
-      if (dir === HOME || dir === '/' || HOME.startsWith(dir + path.sep)) throw new Error('Bitte einen kleineren Ordner wählen, nicht den ganzen Mac.');
+      if (dir === HOME || dir === path.parse(dir).root || HOME.startsWith(dir + path.sep)) throw new Error('Bitte einen kleineren Ordner wählen, nicht den ganzen ' + RECHNER + '.');
       await saveConfig({ ordner: [...list, { id: createHash('sha1').update(dir).digest('hex').slice(0, 8), name: path.basename(dir).slice(0, 40), path: dir }] });
       res.json({ ok: true });
     } catch (e) { fail(res, e); }

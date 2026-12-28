@@ -1,10 +1,10 @@
-# Baut die Content Factory Lite auf einem Mac von GitHub und legt sie unter „Releases“ zum Herunterladen ab.
-# Startet von selbst, wenn sich der Code ändert, oder unter „Actions“ mit „Run workflow“.
+# Baut die Content Factory Lite auf einem Mac und einem Windows-PC von GitHub und legt beide unter „Releases“ zum Herunterladen ab.
+# Startet von selbst, wenn sich der Code ändert, oder unter „Actions“ mit „Run workflow“. Im Zweig „windows“ wird nur geprüft.
 name: App bauen
 
 on:
   push:
-    branches: [main]
+    branches: [main, windows]
     paths: ["content-factory-lite/**", ".github/workflows/app.yml"]
   workflow_dispatch:
 
@@ -12,16 +12,22 @@ permissions:
   contents: write # nur, um die fertige App abzulegen
 
 concurrency:
-  group: app
+  group: app-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+    working-directory: content-factory-lite
+
+env:
+  HINWEIS: "Mac mit Apple-Chip (M1 oder neuer): die ZIP-Datei laden, doppelklicken und „Zuerst lesen.txt“ öffnen. Windows 10 oder 11: die Datei mit „Windows.exe“ laden und doppelklicken. Windows warnt, weil die App nicht angemeldet ist: „Weitere Informationen“, dann „Trotzdem ausführen“. Unter Windows fehlen automatische Untertitel und das Entfernen von Hintergründen aus Fotos und Videos."
+
 jobs:
-  app:
+  mac:
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-26 # die Spracherkennung gibt es erst hier
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: content-factory-lite
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -38,10 +44,11 @@ jobs:
       - name: App bauen
         run: ./bauen.sh
 
-      - name: Startet sie?
+      - name: Startet sie und exportiert sie?
         run: |
+          ffmpeg -v error -f lavfi -i testsrc=s=720x1280:r=30:d=3 -f lavfi -i sine=d=3 -shortest -pix_fmt yuv420p "$RUNNER_TEMP/probe.mp4"
           "release/mac-arm64/Content Factory Lite.app/Contents/MacOS/Content Factory Lite" &
-          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null http://127.0.0.1:3021/
+          node scripts/probe.mjs "$RUNNER_TEMP/probe.mp4"
           kill %1
 
       - name: Zum Herunterladen ablegen
@@ -52,8 +59,63 @@ jobs:
           mkdir -p "paket/Content Factory Lite"
           ditto "release/mac-arm64/Content Factory Lite.app" "paket/Content Factory Lite/Content Factory Lite.app"
           cp "Zuerst lesen.txt" "paket/Content Factory Lite/"
-          zip="Content-Factory-Lite-$version.zip"
+          zip="Content-Factory-Lite-$version-Mac.zip"
           ditto -c -k --keepParent "paket/Content Factory Lite" "$zip"
           mkdir probe && ditto -x -k "$zip" probe
           codesign --verify --deep --strict "probe/Content Factory Lite/Content Factory Lite.app"
-          gh release create "v$version-$GITHUB_RUN_NUMBER" "$zip" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "Für Macs mit Apple-Chip (M1 oder neuer). ZIP-Datei laden, doppelklicken und dann „Zuerst lesen.txt“ öffnen. Dort steht, wie du die App beim ersten Mal startest."
+          tag="v$version-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "$HINWEIS" || gh release view "$tag"
+          gh release upload "$tag" "$zip" --clobber
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Pakete laden
+        run: |
+          set -o pipefail
+          { node --version; choco install ffmpeg -y --no-progress; npm ci; } 2>&1 | tee "$RUNNER_TEMP/log"
+
+      - name: Prüfungen
+        run: |
+          set -o pipefail
+          node --test 2>&1 | tee "$RUNNER_TEMP/log"
+
+      - name: App bauen
+        run: |
+          set -o pipefail
+          cmd //c bauen-windows.cmd 2>&1 | tee "$RUNNER_TEMP/log"
+
+      # So wie bei anderen Leuten: installieren, ohne eigenes FFmpeg starten, Video einlesen und exportieren
+      - name: Installieren, starten, exportieren
+        shell: pwsh
+        run: |
+          ffmpeg -v error -f lavfi -i testsrc=s=720x1280:r=30:d=3 -f lavfi -i sine=d=3 -shortest -pix_fmt yuv420p "$env:RUNNER_TEMP\probe.mp4"
+          $setup = Get-Item release\*-Windows.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Content Factory Lite.exe' | Select-Object -First 1
+          $env:PATH = ($env:PATH -split ';' | Where-Object { -not ($_ -and (Test-Path (Join-Path $_ 'ffmpeg.exe'))) }) -join ';'
+          Start-Process $exe.FullName -RedirectStandardOutput "$env:RUNNER_TEMP\app.txt" -RedirectStandardError "$env:RUNNER_TEMP\app-fehler.txt"
+          node scripts/probe.mjs "$env:RUNNER_TEMP\probe.mp4" 2>&1 | Tee-Object "$env:RUNNER_TEMP\log"
+          $code = $LASTEXITCODE
+          Get-Content "$env:RUNNER_TEMP\app.txt", "$env:RUNNER_TEMP\app-fehler.txt" -Tail 20 -ErrorAction SilentlyContinue | Add-Content "$env:RUNNER_TEMP\log"
+          Get-Process 'Content Factory Lite' -ErrorAction SilentlyContinue | Stop-Process -Force
+          "Größe: $([math]::Round($setup.Length / 1MB)) MB, installiert in $($exe.DirectoryName)" | Add-Content "$env:RUNNER_TEMP\log"
+          exit $code
+
+      # Das Protokoll sehen nur Angemeldete, diese Meldung alle
+      - name: Ergebnis zeigen
+        if: always()
+        run: node -e "const t=require('fs').readFileSync(process.env.RUNNER_TEMP+'/log','utf8').split(/\r?\n/).filter(l=>!/^(✔|.? ?npm warn)/.test(l)).slice(-45).join('\n').slice(-3500);console.log('::${{ job.status == 'success' && 'notice' || 'error' }} title=Windows::'+t.replace(/%/g,'%25').replace(/\n/g,'%0A'))"
+
+      - name: Zum Herunterladen ablegen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Content Factory Lite $version" --notes "$HINWEIS" || gh release view "$tag"
+          gh release upload "$tag" release/*-Windows.exe --clobber

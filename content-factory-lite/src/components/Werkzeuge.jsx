@@ -1,4 +1,5 @@
 // Werkzeuge: kleine Helfer rund ums Video. Alles rechnet auf diesem Gerät oder auf dem Mac, nichts wird hochgeladen.
+import { WIN } from '../lib/system.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import qrcode from 'qrcode-generator';
@@ -55,7 +56,7 @@ function Source({ accept = PHOTO, multiple, onFiles, art, onItem, label, hint, b
 // ---------- Sticker-Ersteller ----------
 function StickerMaker() {
   const [src, setSrc] = useState(null); // { name, quelle }
-  const [cut, setCut] = useState(true), [base, setBase] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(null);
+  const [cut, setCut] = useState(!WIN), [base, setBase] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(null);
   const [o, setO] = useState(STICKER), set = (patch) => setO((x) => ({ ...x, ...patch }));
   const view = useRef(), made = useRef(), cache = useRef(new Map());
   const start = (quelle) => { if (!quelle) return; cache.current = new Map(); setSrc({ quelle, name: plainName(quelle.name) }); setBase(null); setError(null); };
@@ -93,7 +94,7 @@ function StickerMaker() {
       <div className="tool-view checker">{base ? <canvas ref={view} /> : null}{busy && <span className="tool-wait"><Loader2 size={18} className="spin" /> {cut && !base ? 'Hintergrund wird entfernt …' : 'Einen Moment …'}</span>}</div>
       <div className="tool-form">
         {error && <p className="error-text small">{error}</p>}
-        <label className="field toggle"><input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /><span>Hintergrund entfernen</span></label>
+        {!WIN && <label className="field toggle"><input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /><span>Hintergrund entfernen</span></label>}
         <label className="field"><span>Rand<em>{o.rand ? o.rand : 'ohne'}</em></span><input type="range" min={0} max={50} value={o.rand} onChange={(e) => set({ rand: Number(e.target.value) })} /></label>
         <ColorRow label="Farbe vom Rand" value={o.randFarbe} onChange={(randFarbe) => set({ randFarbe })} />
         <label className="field toggle"><input type="checkbox" checked={o.schatten} onChange={(e) => set({ schatten: e.target.checked })} /><span>Schatten</span></label>
@@ -110,7 +111,7 @@ function StickerMaker() {
         <button className="btn primary" disabled={!base || busy} onClick={save(async (b, n) => { await saveSticker(b, n); toast('Liegt jetzt bei deinen Stickern unter „Eigene“'); })}><Sticker size={16} /> Sticker speichern</button>
         <button className="btn" disabled={!base || busy} onClick={save(async (b, n) => inVideo(await saveSticker(b, n)))}><Plus size={16} /> Ins Video</button>
         <button className="btn" disabled={!base || busy} onClick={save(async (b, n) => saveBlob(b, `${n} Sticker.png`))}><Download size={16} /> Sichern</button>
-        <button className="btn ghost" onClick={() => { setSrc(null); setBase(null); setO(STICKER); setCut(true); }}>Anderes Foto</button>
+        <button className="btn ghost" onClick={() => { setSrc(null); setBase(null); setO(STICKER); setCut(!WIN); }}>Anderes Foto</button>
       </div>
     </div>
   );
@@ -276,13 +277,13 @@ function QrTool() {
 }
 
 const TOOLS = [
-  ['sticker', 'Sticker-Ersteller', 'Foto ausschneiden, Rand, Schatten und Text', Sticker, StickerMaker],
+  ['sticker', 'Sticker-Ersteller', WIN ? 'Rand, Schatten und Text' : 'Foto ausschneiden, Rand, Schatten und Text', Sticker, StickerMaker],
   ['frei', 'Hintergrund entfernen', 'Ein Foto oder viele, durchsichtig oder mit neuem Hintergrund', Eraser, CutTool],
   ['untertitel', 'Untertitel automatisch', 'Video wählen, die Untertitel entstehen von selbst', Captions, CaptionTool],
   ['video', 'Video umwandeln', 'Kleiner machen, Ton herausholen, GIF oder Standbild', FileVideo, VideoTool],
   ['qr', 'QR-Code', 'Für deine Seite oder jeden anderen Link', QrCode, QrTool],
   ['recht', 'EU-Check', 'Warnt, wenn ein Text oder Video gegen EU-Recht verstoßen könnte', Scale, RechtTool],
-];
+].filter(([k]) => !WIN || !['frei', 'untertitel'].includes(k));
 const LINKS = [
   ['Bewegte Vorlagen', 'Logo-Animation, Rabattcode, Preise', Sparkles, () => useUi.setState({ tab: 'library', stock: { quelle: 'vorlagen' } })],
   ['Pausen herausschneiden', 'Stille Stellen im offenen Video entfernen', AudioLines, () => { useUi.setState({ tab: 'editor' }); usePauses.setState({ open: true }); }],

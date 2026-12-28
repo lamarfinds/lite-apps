@@ -2,6 +2,7 @@
 // Läuft auf localhost, nichts verlässt den Rechner. Auf Wunsch zusätzlich fürs gekoppelte Handy im WLAN, siehe handy.js.
 import { isDeepStrictEqual } from 'node:util';
 import { withoutFile } from './fileRefs.js';
+import { APP_SUPPORT, CLOUD, FILME, H264, HWACCEL, MAC, WIN, heic as fromHeic, inCloud, openPath, reveal, run, spawn, trash, within } from './system.js';
 import { projectDuration } from '../src/remotion/meta.js';
 import express from 'express';
 import cors from 'cors';
@@ -10,8 +11,6 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setupHandy } from './handy.js';
@@ -23,13 +22,10 @@ import { setupConnect } from './anbindung.js';
 import { setupPacking } from './packen.js';
 import { ensureBrowser, makeCancelSignal, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-const run = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); // Programmcode
 const PORT = Number(process.env.CF_PORT) || 3001;
-// Programm-Interna (Einstellungen, Render-Browser, Spracherkennung): nie auf dem Schreibtisch, nie in iCloud.
-const APP_SUPPORT = path.join(os.homedir(), 'Library', 'Application Support', 'Content Factory Lite');
 const CONFIG_FILE = process.env.CF_CONFIG || path.join(APP_SUPPORT, 'config.json');
-const DEFAULT_DATA = path.join(os.homedir(), 'Movies', 'Content Factory Lite');
+const DEFAULT_DATA = path.join(FILME, 'Content Factory Lite');
 
 const readJson = (file, fallback) => {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
@@ -79,14 +75,6 @@ function updateIndex(fn) {
   fs.writeFileSync(tmp, JSON.stringify(index, null, 2));
   fs.renameSync(tmp, mediaIndex());
   return result;
-}
-
-// In den Papierkorb statt endgültig löschen (macOS 15+), damit nichts unwiderruflich verloren geht.
-async function trash(paths) {
-  const list = paths.filter((p) => fs.existsSync(p));
-  if (!list.length) return;
-  if (fs.existsSync('/usr/bin/trash')) await run('/usr/bin/trash', list);
-  else for (const p of list) await fsp.rm(p, { recursive: true, force: true });
 }
 
 const AUDIO = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
@@ -166,9 +154,8 @@ async function addMedia(from, name, more) {
   const thumb = path.join(DIRS.thumbs, id + '.jpg');
   try {
     if (/\.(heic|heif)$/.test(ext)) {
-      // Browser können HEIC nicht anzeigen, also mit macOS-Bordmitteln in JPG umwandeln.
       const jpg = path.join(DIRS.media, id + '.jpg');
-      await run('sips', ['-s', 'format', 'jpeg', file, '--out', jpg]);
+      await fromHeic(file, jpg, 'jpeg');
       await fsp.unlink(file);
       file = jpg;
     }
@@ -276,6 +263,7 @@ let visionReady;
 function vision() {
   // Liegt der App bei. Sonst (Entwicklung) einmalig bauen, das braucht die Xcode Command Line Tools.
   visionReady ??= (async () => {
+    if (!MAC) throw new Error('Hintergrund entfernen gibt es nur in der Fassung für den Mac.');
     if (fs.existsSync(path.join(READY, 'cf-vision'))) return path.join(READY, 'cf-vision');
     const stale = !fs.existsSync(VISION_BIN) || fs.statSync(VISION_BIN).mtimeMs < fs.statSync(VISION_SRC).mtimeMs;
     if (stale) {
@@ -361,7 +349,7 @@ app.post('/api/cutout/video', async (req, res) => {
     // Remotion beim Abspielen zeigt (letztes Bild mit Zeitstempel <= n/30 + 1 ms). So liegt die Person
     // bei jeder Quell-Bildrate (29,97, 25, 60, variabel) exakt deckungsgleich über dem Original.
     const grid = `setpts=PTS-0.001/TB,fps=30:round=up,scale=${W}:${H}`;
-    const dec = spawn('ffmpeg', ['-v', 'error', '-hwaccel', 'videotoolbox', '-i', src, '-vf', grid, '-f', 'rawvideo', '-pix_fmt', 'bgra', '-']);
+    const dec = spawn('ffmpeg', ['-v', 'error', ...HWACCEL, '-i', src, '-vf', grid, '-f', 'rawvideo', '-pix_fmt', 'bgra', '-']);
     const vis = spawn(bin, ['video', String(W), String(H), 'balanced']);
     const enc = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${W}x${H}`, '-r', '30', '-i', '-', '-i', src,
       // Halbtransparente Ränder leicht straffen: weniger Hintergrund schimmert an Haaren und bewegten Händen durch
@@ -408,7 +396,7 @@ app.post('/api/library/sticker-from', async (req, res) => {
 // ---------- Untertitel (Spracherkennung) ----------
 // Whisper large-v3-turbo über MLX, lokal (einmalig ca. 2,6 GB). Bewusst NICHT im Projektordner:
 // der liegt auf dem Schreibtisch, und iCloud würde tausende Dateien hochladen und den Mac ausbremsen.
-const WHISPER_HOME = path.join(os.homedir(), 'Library', 'Application Support', 'Content Factory Lite', 'whisper');
+const WHISPER_HOME = path.join(APP_SUPPORT, 'whisper');
 const WHISPER_PY = path.join(WHISPER_HOME, 'env', 'bin', 'python');
 const TRANSCRIBE_SRC = path.join(ROOT, 'server', 'transcribe.py');
 const trJobs = new Map();
@@ -424,7 +412,7 @@ app.post('/api/transcribe', async (req, res) => {
   if (fs.existsSync(out)) return Object.assign(job, { status: 'done', progress: 1, ...readJson(out, {}) });
   const tmp = out + '.part', own = path.join(READY, 'cf-sprache');
   if (!fs.existsSync(WHISPER_PY) && !fs.existsSync(own)) {
-    return Object.assign(job, { status: 'error', error: 'Automatische Untertitel brauchen macOS 26 oder neuer.' });
+    return Object.assign(job, { status: 'error', error: MAC ? 'Automatische Untertitel brauchen macOS 26 oder neuer.' : 'Automatische Untertitel gibt es nur in der Fassung für den Mac.' });
   }
   const wav = path.join(os.tmpdir(), `cf-${id}.wav`);
   if (!fs.existsSync(WHISPER_PY)) {
@@ -503,7 +491,7 @@ app.get('/api/strip', async (req, res) => {
       if (!fs.existsSync(out)) {
         const light = beside(src, '_proxy.mp4');
         const tmp = out + '.part.jpg';
-        await run('ffmpeg', ['-y', '-v', 'error', '-hwaccel', 'videotoolbox', '-i', fs.existsSync(light) ? light : src, '-an',
+        await run('ffmpeg', ['-y', '-v', 'error', ...HWACCEL, '-i', fs.existsSync(light) ? light : src, '-an',
           '-vf', `fps=${count / meta.duration},scale=${width}:${height},tile=${count}x1`, '-frames:v', '1', '-q:v', '5', tmp]);
         await fsp.rename(tmp, out);
       }
@@ -532,7 +520,7 @@ app.post('/api/reverse', async (req, res) => {
       const start = Math.max(0, end - 60);
       const part = path.join(dir, `${list.length}.mp4`);
       await run('ffmpeg', ['-y', '-v', 'error', '-ss', String(from + start / 30), '-i', src, '-an', '-vf', `fps=30,scale=${size},trim=end_frame=${end - start},setpts=PTS-STARTPTS,reverse`,
-        '-c:v', 'h264_videotoolbox', '-b:v', k * Math.max(meta.width, meta.height) > 1920 ? '45M' : '16M', '-pix_fmt', 'yuv420p', part]);
+        ...H264, '-b:v', k * Math.max(meta.width, meta.height) > 1920 ? '45M' : '16M', '-pix_fmt', 'yuv420p', part]);
       list.push(`file '${list.length}.mp4'`);
     }
     await fsp.writeFile(path.join(dir, 'list.txt'), list.join('\n'));
@@ -580,7 +568,7 @@ async function runProxies() {
       const k = Math.min(1, 1920 / Math.max(item.width, item.height));
       const W = Math.round((item.width * k) / 2) * 2, H = Math.round((item.height * k) / 2) * 2;
       await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', `scale=${W}:${H}`,
-        '-c:v', 'h264_videotoolbox', '-b:v', '6M', '-g', '15', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out + '.part.mp4']);
+        ...H264, '-b:v', '6M', '-g', '15', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out + '.part.mp4']);
       await fsp.rename(out + '.part.mp4', out);
       updateIndex((index) => { const it = index.find((m) => m.id === id); if (it) it.proxy = urlFor(out); });
       notify('media');
@@ -615,7 +603,7 @@ async function audioItems(dir) {
     if (!durationCache.has(key)) durationCache.set(key, (await probe(abs).catch(() => ({}))).duration ?? 1);
     const rel = path.relative(dir, abs);
     return {
-      id: path.relative(DIRS.library, abs),
+      id: path.relative(DIRS.library, abs).split(path.sep).join('/'),
       name: path.basename(abs, path.extname(abs)),
       category: rel.includes(path.sep) ? rel.split(path.sep)[0] : 'Allgemein',
       url: urlFor(abs),
@@ -642,7 +630,7 @@ async function visualItems(dir, rootLabel) {
     const rel = path.relative(dir, abs);
     const type = VIDEO.test(abs) ? 'video' : 'image';
     return {
-      id: path.relative(DIRS.library, abs),
+      id: path.relative(DIRS.library, abs).split(path.sep).join('/'),
       name: path.basename(abs, path.extname(abs)),
       category: rel.includes(path.sep) ? rel.split(path.sep)[0] : rootLabel,
       url: urlFor(abs),
@@ -661,7 +649,7 @@ async function deliver(kind, pattern) {
   const dir = path.join(DIRS.library, kind);
   const list = path.join(dir, '.paket.json');
   const had = new Set(readJson(list, []));
-  const fresh = (await listFiles(pack, pattern)).map((abs) => path.relative(pack, abs).normalize('NFC')).filter((rel) => !had.has(rel)); // in der fertigen App stehen Umlaute getrennt, siehe scripts/namen.cjs
+  const fresh = (await listFiles(pack, pattern)).map((abs) => path.relative(pack, abs).split(path.sep).join('/').normalize('NFC')).filter((rel) => !had.has(rel)); // in der fertigen App stehen Umlaute getrennt, siehe scripts/namen.cjs
   if (!fresh.length) return;
   for (const rel of fresh) {
     await fsp.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -723,7 +711,7 @@ app.post('/api/library/:target', upload.array('files'), async (req, res) => {
     try {
       await fsp.rename(f.path, tmp);
       if (free) await run(await vision(), ['photo', tmp, dest]);
-      else if (heic) await run('sips', ['-s', 'format', 'png', tmp, '--out', dest]);
+      else if (heic) await fromHeic(tmp, dest, 'png');
       else await fsp.rename(tmp, dest);
       result.push({ ok: path.basename(dest) });
     } catch (e) {
@@ -750,7 +738,7 @@ app.get('/api/library/usage', (req, res) => {
 app.delete('/api/library/item', async (req, res) => {
   try {
     const abs = libraryVisual(req.query.id);
-    const id = path.relative(DIRS.library, abs);
+    const id = path.relative(DIRS.library, abs).split(path.sep).join('/');
     await trash([abs]);
     await stripFromProjects(urlFor(abs));
     const board = readJson(boardFile(), { keys: {}, favorites: [] });
@@ -794,7 +782,7 @@ app.put('/api/soundboard', async (req, res) => {
   res.json({ ok: true });
 });
 
-const pick = (fn, ...a) => { if (!globalThis[fn]) throw new Error('Einen Ordner wählen geht nur in der Mac-App.'); return globalThis[fn](...a); };
+const pick = (fn, ...a) => { if (!globalThis[fn]) throw new Error('Einen Ordner wählen geht nur in der App.'); return globalThis[fn](...a); };
 const library = setupLibrary({ app, dirs: DIRS, upload, vision, mediaIndex, config, saveConfig, readJson, writeJson, notify: (...a) => notify(...a), run, addMedia, freeFile, trash, urlFor,
   cacheDir: path.join(path.dirname(CONFIG_FILE), 'klein'),
   pickFolder: () => pick('__cfPickFolder') });
@@ -868,7 +856,7 @@ function renderBrowser() {
   browserPromise ??= (async () => {
     const dst = path.join(APP_SUPPORT, 'browser');
     const exe = () => {
-      const hit = fs.existsSync(dst) && fs.readdirSync(dst, { recursive: true }).find((f) => f.endsWith('/chrome-headless-shell') && !f.includes('Helpers'));
+      const hit = fs.existsSync(dst) && fs.readdirSync(dst, { recursive: true }).find((f) => path.basename(f) === `chrome-headless-shell${WIN ? '.exe' : ''}` && !f.includes('Helpers'));
       return hit ? path.join(dst, hit) : null;
     };
     if (!exe()) {
@@ -878,7 +866,7 @@ function renderBrowser() {
       if (!sources()) await ensureBrowser();
       if (!sources()) throw new Error('Render-Browser konnte nicht geladen werden.');
       await fsp.rm(dst, { recursive: true, force: true });
-      await run('ditto', [sources(), dst]);
+      await (MAC ? run('ditto', [sources(), dst]) : fsp.cp(sources(), dst, { recursive: true }));
     }
     if (!exe()) throw new Error('Render-Browser nicht gefunden.');
     return exe();
@@ -933,7 +921,7 @@ app.post('/api/export', (req, res) => {
     job.status = 'rendering';
     await renderMedia({
       composition, serveUrl, inputProps, browserExecutable, codec: 'h264', outputLocation: raw, cancelSignal,
-      hardwareAcceleration: process.platform === 'darwin' ? 'if-possible' : 'disable', // VideoToolbox auf dem Mac; anderswo würde Remotion eine Nvidia-Karte voraussetzen
+      hardwareAcceleration: MAC ? 'if-possible' : 'disable', // VideoToolbox auf dem Mac; anderswo würde Remotion eine Nvidia-Karte voraussetzen
       scale: q.scale, jpegQuality: q.jpegQuality,
       videoBitrate: q.bitrate[project.format] ?? q.bitrate['9:16'],
       onProgress: ({ progress }) => { job.progress = progress * 0.97; },
@@ -1033,7 +1021,7 @@ app.post('/api/share', (req, res) => {
 app.post('/api/reveal', async (req, res) => {
   const file = exported(req);
   if (!file) return res.status(404).json({ error: 'Datei nicht gefunden' });
-  await run('open', ['-R', file]);
+  await reveal(file);
   res.json({ ok: true });
 });
 
@@ -1042,16 +1030,8 @@ app.post('/api/reveal', async (req, res) => {
 // Programme beim Zugriff (Datenschutz-Abfrage nach jedem App-Update, iCloud-Abgleich), und jedes Video wird
 // hochgeladen. Deshalb gehört der Arbeitsordner nach „Filme“.
 const HOME = os.homedir();
-const PROTECTED = ['Desktop', 'Documents', 'Downloads'].map((d) => path.join(HOME, d));
-const within = (p, dir) => p === dir || p.startsWith(dir + path.sep);
+const PROTECTED = WIN ? [] : ['Desktop', 'Documents', 'Downloads'].map((d) => path.join(HOME, d));
 const nearestExisting = (p) => { while (!fs.existsSync(p)) p = path.dirname(p); return p; };
-// Dieselbe Auskunft wie im Finder (NSURLIsUbiquitousItemKey): wird der Ordner mit iCloud synchronisiert?
-async function inICloud(dir) {
-  const script = 'function run(a){ObjC.import("Foundation");const v=Ref();'
-    + 'return $.NSURL.fileURLWithPath(a[0]).getResourceValueForKeyError(v,$.NSURLIsUbiquitousItemKey,null)&&ObjC.unwrap(v[0])===true?"1":"0"}';
-  try { return (await run('osascript', ['-l', 'JavaScript', '-e', script, dir], { timeout: 10000 })).stdout.trim() === '1'; }
-  catch { return within(dir, path.join(HOME, 'Library', 'Mobile Documents')); }
-}
 const MOVE_PARTS = ['media', 'library', 'exports', 'projects'];
 const SKIP = /^\.DS_Store$|\.part(\.|$)|\.tmp$/;
 async function dataFiles(root) {
@@ -1073,13 +1053,13 @@ const VERSION = readJson(path.join(ROOT, 'package.json'), {}).version;
 app.get('/api/storage', async (req, res) => {
   if (storageInfo?.dir !== DATA) {
     const dir = DATA;
-    const info = { dir, icloud: await inICloud(dir), protected: PROTECTED.some((d) => within(dir, d)) };
+    const info = { dir, icloud: await inCloud(dir), protected: PROTECTED.some((d) => within(dir, d)) };
     if (info.icloud || info.protected) info.bytes = (await dataFiles(dir)).reduce((s, f) => s + f.size, 0);
     storageInfo = info;
   }
   res.json({ ...storageInfo, version: VERSION, suggested: DEFAULT_DATA, fixed: !!process.env.CF_DATA_DIR || req.fern, move: moveJob, share: !!globalThis.__cfShare && !req.fern, fern: !!req.fern });
 });
-app.post('/api/storage/reveal', async (_req, res) => { await run('open', [DATA]); res.json({ ok: true }); });
+app.post('/api/storage/reveal', async (_req, res) => { await openPath(DATA); res.json({ ok: true }); });
 
 const busyJobs = () => [...jobs.values(), ...cutJobs.values(), ...trJobs.values()]
   .some((j) => !['done', 'error', 'cancelled'].includes(j.status)) || proxyBusy || tools.busy();
@@ -1088,7 +1068,7 @@ async function checkTarget(target) {
   if (!path.isAbsolute(target)) throw new Error('Ungültiger Zielordner.');
   if (within(target, DATA) || within(DATA, target)) throw new Error('Der Zielordner darf nicht im alten Ordner liegen.');
   if (PROTECTED.some((d) => within(target, d))) throw new Error('Bitte keinen Ordner auf dem Schreibtisch, in Dokumente oder Downloads wählen.');
-  if (await inICloud(nearestExisting(target))) throw new Error('Der Zielordner wird mit iCloud synchronisiert.');
+  if (await inCloud(nearestExisting(target))) throw new Error(`Der Zielordner wird mit ${CLOUD} synchronisiert.`);
   if (fs.existsSync(target) && fs.readdirSync(target).some((f) => f !== '.DS_Store')) throw new Error(`Der Zielordner ist nicht leer: ${target}`);
 }
 

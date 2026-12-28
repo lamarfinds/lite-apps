@@ -1,5 +1,5 @@
 Content Factory Lite enthält Programme und Dateien von anderen. Ihre Lizenztexte liegen in der App
-(Rechtsklick auf die App, „Paketinhalt zeigen“, Contents/Resources).
+(Mac: Rechtsklick auf die App, „Paketinhalt zeigen“, Contents/Resources. Windows: im Ordner der App unter resources).
 
 Remotion (Video-Vorschau und Export): eigene Lizenz, app/node_modules/remotion/LICENSE.md
   Kostenlos für Privatpersonen und Firmen mit bis zu 3 Leuten. Größere Firmen brauchen eine bezahlte Lizenz: remotion.dev/license

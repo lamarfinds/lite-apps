@@ -1,15 +1,18 @@
-// Mac-App: startet das lokale Backend im App-Prozess und zeigt die Oberfläche im eigenen Fenster.
+// App-Fenster für Mac und Windows: startet das lokale Backend im App-Prozess und zeigt die Oberfläche im eigenen Fenster.
 const { app, BrowserWindow, Menu, ShareMenu, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
+const WIN = process.platform === 'win32';
 const PORT = 3021; // anderer Port als der Entwicklungsmodus (3001), damit beide gleichzeitig laufen können
 const ROOT = path.join(__dirname, '..');
 // Deine Dateien liegen im Arbeitsordner (Standard: Filme/Content Factory Lite, umziehbar in der App).
 process.env.CF_PORT = String(PORT);
 // Aus Finder/Dock gestartet kennt die App nur /usr/bin usw.: ohne Homebrew-Pfad fehlen ffmpeg/ffprobe, und jeder Import scheitert.
-process.env.PATH = ['/opt/homebrew/bin', '/usr/local/bin', process.env.PATH, path.join(ROOT, 'server', 'ersatz')].join(':');
+// Zuletzt das FFmpeg, das mit Remotion kommt: Es springt ein, wenn kein eigenes da ist.
+process.env.PATH = (WIN ? [process.env.PATH, path.join(ROOT, 'node_modules', '@remotion', 'compositor-win32-x64-msvc')]
+  : ['/opt/homebrew/bin', '/usr/local/bin', process.env.PATH, path.join(ROOT, 'server', 'ersatz')]).join(path.delimiter);
 // Arbeitsverzeichnis in „Application Support“, nie auf dem Schreibtisch: dort hing schon die Frage
 // „in welchem Ordner bin ich?“ (macOS-Ordnerschutz/iCloud), und die App startete nie.
 fs.mkdirSync(app.getPath('userData'), { recursive: true });
@@ -18,20 +21,24 @@ app.setName('Content Factory Lite');
 
 // Das übliche Menü ohne „Vergrößern“ und „Verkleinern“: ⌘+ und ⌘− sollen die Oberfläche nicht verändern
 Menu.setApplicationMenu(Menu.buildFromTemplate([
-  { role: 'appMenu' }, { role: 'fileMenu', label: 'Ablage' }, { role: 'editMenu', label: 'Bearbeiten' },
+  ...(WIN ? [] : [{ role: 'appMenu' }]), { role: 'fileMenu', label: 'Ablage' }, { role: 'editMenu', label: 'Bearbeiten' },
   { label: 'Darstellung', submenu: [{ role: 'reload', label: 'Neu laden' }, { role: 'togglefullscreen', label: 'Vollbild' }] },
   { role: 'windowMenu', label: 'Fenster' },
 ]));
 
 let win;
-globalThis.__cfShare = (file) => new ShareMenu({ filePaths: [file] }).popup({ window: win }); // ruft der Server auf (läuft im selben Prozess)
+globalThis.__cfShell = shell; // Papierkorb, Öffnen und Zeigen unter Windows (server/system.js)
+if (!WIN) globalThis.__cfShare = (file) => new ShareMenu({ filePaths: [file] }).popup({ window: win }); // ruft der Server auf (läuft im selben Prozess)
 globalThis.__cfPickFolder = async () => { // „Ordner dazunehmen“ in der Library
   const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'], buttonLabel: 'Dazunehmen', message: 'Diesen Ordner in der Library zeigen. Die App liest dort nur.' });
   return canceled ? null : filePaths[0];
 };
 globalThis.__cfPickBackup = async (open) => { // Sicherung: Ziel wählen oder eine vorhandene holen (Ordner oder .zip)
+  // Unter Windows kann ein Fenster nur Ordner oder nur Dateien zeigen, deshalb vorher fragen
+  const art = open && WIN ? (await dialog.showMessageBox(win, { type: 'question', message: 'Was möchtest du zurückholen?', buttons: ['Ordner', 'ZIP-Datei', 'Abbrechen'], defaultId: 0, cancelId: 2 })).response : null;
+  if (art === 2) return null;
   const { canceled, filePaths } = await dialog.showOpenDialog(win, open
-    ? { properties: ['openFile', 'openDirectory'], filters: [{ name: 'Sicherung', extensions: ['zip'] }], buttonLabel: 'Diese holen', message: 'Wähle den Ordner „Content Factory Lite Sicherung“ oder eine gepackte .zip-Datei.' }
+    ? { properties: art === 0 ? ['openDirectory'] : art === 1 ? ['openFile'] : ['openFile', 'openDirectory'], filters: [{ name: 'Sicherung', extensions: ['zip'] }], buttonLabel: 'Diese holen', message: 'Wähle den Ordner „Content Factory Lite Sicherung“ oder eine gepackte .zip-Datei.' }
     : { properties: ['openDirectory', 'createDirectory'], buttonLabel: 'Hierhin sichern', message: 'Wohin soll die Sicherung? Gut ist eine externe Festplatte oder iCloud Drive.' });
   return canceled ? null : filePaths[0];
 };
@@ -65,9 +72,10 @@ app.whenReady().then(async () => {
   await waitForServer();
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 700,
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 },
-    // echte macOS-Transparenz hinter der App, die Oberfläche legt nur einen Schleier darüber (hell oder dunkel)
-    vibrancy: 'under-window', visualEffectState: 'active', backgroundColor: '#00000000', show: false,
+    // Mac: echte Transparenz hinter der App, die Oberfläche legt nur einen Schleier darüber (hell oder dunkel). Windows: gewöhnliches Fenster.
+    ...(WIN ? { autoHideMenuBar: true }
+      : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'under-window', visualEffectState: 'active', backgroundColor: '#00000000' }),
+    show: false,
     webPreferences: { autoplayPolicy: 'no-user-gesture-required' }, // Sounds sofort abspielen
   });
   win.once('ready-to-show', () => win.show());
@@ -90,7 +98,7 @@ app.whenReady().then(async () => {
   win.loadURL(`http://127.0.0.1:${PORT}`);
 }).catch((e) => {
   // Ohne diese Meldung bliebe die App unsichtbar im Dock hängen
-  const denied = ['EPERM', 'EACCES'].includes(e.code);
+  const denied = !WIN && ['EPERM', 'EACCES'].includes(e.code);
   dialog.showErrorBox('Content Factory Lite konnte nicht starten', denied
     ? `macOS verweigert den Zugriff auf deinen Arbeitsordner (${e.path ?? ''}). Erlaube ihn unter Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner › Content Factory Lite und starte die App neu.`
     : String(e.message ?? e));

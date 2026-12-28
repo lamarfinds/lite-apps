@@ -1,3 +1,4 @@
+import { WIN } from '../lib/system.js';
 import { isSmall, openLeft } from '../state/handy.js';
 // Zeitleiste: auswählen, verschieben, kürzen, schneiden, Übergänge, Spuren stummschalten/ausblenden/sperren.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -241,7 +242,7 @@ export default function Timeline() {
     e.stopPropagation();
     const was = selectedIds(useEditor.getState());
     if (e.pointerType === 'touch' && !was.includes(clip.id)) return tapped(e, () => ed.select(clip.id));
-    if (e.metaKey || e.shiftKey) return ed.select(clip.id, true);
+    if (e.metaKey || (WIN && e.ctrlKey) || e.shiftKey) return ed.select(clip.id, true);
     if (!was.includes(clip.id) || mode !== 'move') ed.select(clip.id);
     const base = useEditor.getState().project;
     if (isLocked(base, clip.track)) return;

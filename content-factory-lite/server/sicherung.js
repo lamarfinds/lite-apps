@@ -8,11 +8,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { MAC, WIN, openPath, unzip, zip } from './system.js';
 
 const OWN = 'Content Factory Lite';
 const CACHE = /(_proxy\.mp4|_strip\.jpg|_peaks\.json|\.part(\..+)?|\.tmp|\.teil)$|^\.DS_Store$/; // entsteht von selbst neu
 const SECRET = /schluessel|\.key$|\.pem$|^id_|^handy\.json$|^\.env/i; // Schlüssel und Zugänge gehören in keine Sicherung
-const PACKED = '.mp4:.mov:.m4v:.webm:.jpg:.jpeg:.png:.webp:.heic:.gif:.mp3:.m4a:.gz:.woff2'; // schon komprimiert, nochmal packen bringt nichts
 const same = (a, b) => a && b && a.size === b.size && Math.abs(a.mtimeMs - b.mtimeMs) < 2001; // manche Laufwerke runden auf 2 Sekunden
 const slash = (p) => p.split(path.sep).join('/');
 const stampOf = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
@@ -36,7 +36,7 @@ export function setupBackup({ app, data, config, saveConfig, readJson, writeJson
   const HOME = home;
   const set = () => ({ auto: true, andere: true, ...config().sicherung });
   const save = (patch) => saveConfig({ sicherung: { ...config().sicherung, ...patch } });
-  const target = () => set().ziel ?? path.join(HOME, 'Movies', 'Content Factory Lite Sicherung');
+  const target = () => set().ziel ?? path.join(HOME, WIN ? 'Videos' : 'Movies', 'Content Factory Lite Sicherung');
   const status = { laeuft: null, teil: 0, fehler: null }; // laeuft: 'sichern' | 'packen' | 'zurueck' | null
 
   // Klon, wenn es geht. Eine halbe Kopie bekommt nie den richtigen Namen.
@@ -73,7 +73,7 @@ export function setupBackup({ app, data, config, saveConfig, readJson, writeJson
   const clash = (dir) => { const d = path.resolve(data()), t = path.resolve(dir); return t === d || t.startsWith(d + path.sep) || d.startsWith(t + path.sep); };
   async function space(dir, need) {
     const near = (d) => (fs.existsSync(d) ? d : near(path.dirname(d))), at = near(dir);
-    if (fs.statSync(at).dev === fs.statSync(data()).dev && process.platform === 'darwin') return; // Klone
+    if (fs.statSync(at).dev === fs.statSync(data()).dev && MAC) return; // Klone
     const s = await fsp.statfs(at);
     if (s.bavail * s.bsize < need + 1e9) throw new Error(`Auf dem Ziel ist zu wenig Platz. Es fehlen etwa ${Math.ceil((need + 1e9 - s.bavail * s.bsize) / 1e9)} GB.`);
   }
@@ -150,7 +150,7 @@ export function setupBackup({ app, data, config, saveConfig, readJson, writeJson
     const s = await fsp.statfs(dir);
     if (s.bavail * s.bsize < size + 5e8) throw new Error('Für die große Datei ist zu wenig Platz auf dem Laufwerk.');
     const watch = setInterval(() => { for (const f of fs.readdirSync(dir)) if (/^zi\w{6}$|\.packen\.zip$/.test(f)) status.teil = Math.min(0.98, (fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.size ?? 0) / Math.max(1, size)); }, 500);
-    try { await run('zip', ['-r', '-q', '-X', '-n', PACKED, path.basename(tmp), 'Aktuell'], { cwd: dir, maxBuffer: 1 << 26 }); await fsp.rename(tmp, out); }
+    try { await zip(dir, path.basename(tmp), 'Aktuell'); await fsp.rename(tmp, out); }
     finally { clearInterval(watch); await fsp.rm(tmp, { force: true }); }
     return { datei: path.basename(out), size: (await fsp.stat(out)).size };
   }
@@ -189,14 +189,14 @@ export function setupBackup({ app, data, config, saveConfig, readJson, writeJson
     await sichern();
     return doing('zurueck', async () => {
       try {
-        if (/\.zip$/i.test(dir)) { open = path.join(target(), '.entpackt'); await fsp.rm(open, { recursive: true, force: true }); await fsp.mkdir(open, { recursive: true }); await (process.platform === 'darwin' ? run('ditto', ['-x', '-k', dir, open]) : run('unzip', ['-q', dir, '-d', open])); dir = open; }
+        if (/\.zip$/i.test(dir)) { open = path.join(target(), '.entpackt'); await fsp.rm(open, { recursive: true, force: true }); await fsp.mkdir(open, { recursive: true }); await unzip(dir, open); dir = open; }
         const r = await restore(dir, req.body?.stand);
         forget(); notify('media', 'library', 'projects', 'ideen', 'profile');
         return { ok: true, ...r };
       } finally { if (open) await fsp.rm(open, { recursive: true, force: true }); }
     });
   }));
-  app.post('/api/sicherung/zeigen', answer(async () => { await fsp.mkdir(target(), { recursive: true }); await run('open', [target()]); return { ok: true }; }));
+  app.post('/api/sicherung/zeigen', answer(async () => { await fsp.mkdir(target(), { recursive: true }); await openPath(target()); return { ok: true }; }));
 
   // Von selbst: kurz nach dem Start und danach stündlich nachsehen, ob der letzte Stand älter als 20 Stunden ist
   const look = () => { const s = set(); if (s.auto && !status.laeuft && !busy() && Date.now() - (s.letzte ?? 0) > 20 * 36e5) sichern().catch((e) => console.error('Sicherung:', e.message)); };

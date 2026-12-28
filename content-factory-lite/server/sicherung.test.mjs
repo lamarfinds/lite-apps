@@ -9,7 +9,7 @@ import { merge } from './daten.js';
 import { bereichOf, kindOf } from './sammlung.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-sich-')), PORT = 4190 + (process.pid % 400) * 2;
-const HOME = path.join(dir, 'home'), DATA = path.join(dir, 'daten'), GOAL = path.join(HOME, 'Movies', 'Content Factory Lite Sicherung'), CONFIG = path.join(dir, 'config', 'config.json'), base = `http://localhost:${PORT}`;
+const HOME = path.join(dir, 'home'), DATA = path.join(dir, 'daten'), GOAL = path.join(HOME, process.platform === 'win32' ? 'Videos' : 'Movies', 'Content Factory Lite Sicherung'), CONFIG = path.join(dir, 'config', 'config.json'), base = `http://localhost:${PORT}`;
 const UI = { 'Sec-Fetch-Site': 'same-origin' };
 let server;
 const call = async (p, method = 'GET', body, headers = UI) => { const form = body instanceof FormData; const r = await fetch(base + p, { method, headers: { ...headers, ...(body && !form && { 'Content-Type': 'application/json' }) }, body: form ? body : body && JSON.stringify(body) }); const t = await r.text(); return { status: r.status, head: r.headers, body: /json/.test(r.headers.get('content-type')) ? JSON.parse(t) : t }; };
@@ -22,7 +22,7 @@ before(async () => {
   fs.mkdirSync(path.dirname(CONFIG), { recursive: true }); fs.writeFileSync(CONFIG, JSON.stringify({ sicherung: { auto: false } }));
   film = path.join(dir, 'f.mp4'); photo = path.join(dir, 'p.png');
   execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=180x320:r=25:d=1', '-pix_fmt', 'yuv420p', film]); execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=64x48', '-frames:v', '1', photo]);
-  server = spawn(process.execPath, [path.join(import.meta.dirname, 'index.js')], { env: { ...process.env, HOME, CF_DATA_DIR: DATA, CF_CONFIG: CONFIG, CF_PORT: PORT, CF_HANDY_PORT: PORT + 1 }, stdio: 'inherit' });
+  server = spawn(process.execPath, [path.join(import.meta.dirname, 'index.js')], { env: { ...process.env, HOME, USERPROFILE: HOME, CF_DATA_DIR: DATA, CF_CONFIG: CONFIG, CF_PORT: PORT, CF_HANDY_PORT: PORT + 1 }, stdio: 'inherit' });
   for (let i = 0; i < 100; i++) { try { await fetch(`${base}/api/handy`); return; } catch { await wait(100); } }
   throw new Error('Server startet nicht');
 });

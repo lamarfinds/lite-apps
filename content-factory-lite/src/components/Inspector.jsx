@@ -1,4 +1,5 @@
 // Rechte Leiste: Einstellungen des ausgewählten Clips, auf Reiter verteilt, damit nie alles auf einmal zu sehen ist.
+import { WIN } from '../lib/system.js';
 import { openLeft } from '../state/handy.js';
 import { useRef, useState } from 'react';
 import { AudioLines, Circle, CopyPlus, Keyboard, Crop as CropIcon, Diamond, FlipHorizontal2, ImagePlus, Images, Plus, Reply, Rewind, RotateCw, Snowflake, Trash2, Undo2, Wand2, X } from 'lucide-react';
@@ -139,7 +140,7 @@ function MotionRecorder({ clip }) {
 
 function PersonCutout({ clip, set }) {
   const job = useCutout((s) => s.jobs[clip.src]);
-  if (clip.kind !== 'video') return null;
+  if (clip.kind !== 'video' || (WIN && !clip.personSrc)) return null;
   const running = job && job.progress < 1;
   return (
     <div className="kf-box">
@@ -200,7 +201,7 @@ function PhotoTools({ clip }) {
   }
   return (
     <div className="btn-row" style={{ marginBottom: 12 }}>
-      <button className="btn small" disabled={busy || /_frei\.png$/.test(clip.src)} title="Hintergrund entfernen" onClick={() => cutoutPhoto(clip)}>{busy ? 'Entferne …' : 'Freistellen'}</button>
+      {!WIN && <button className="btn small" disabled={busy || /_frei\.png$/.test(clip.src)} title="Hintergrund entfernen" onClick={() => cutoutPhoto(clip)}>{busy ? 'Entferne …' : 'Freistellen'}</button>}
       <button className="btn small" title="In deiner Sticker-Sammlung speichern" onClick={saveSticker}>Als Sticker</button>
       {job?.error && <p className="error-text small" style={{ gridColumn: '1 / -1' }}>{job.error}</p>}
     </div>

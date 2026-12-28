@@ -1,3 +1,4 @@
+import { WIN } from '../lib/system.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, Captions, Check, Film, Image as ImageIcon, Images, Layers, LayoutGrid, Music, PictureInPicture2, Plus, Sparkles, SlidersHorizontal, Sticker, Trash2, Type, Upload, Volume2, X } from 'lucide-react';
 import { useEditor, useUi, clipFromMedia, gridClips, stackClips } from '../state/store.js';
@@ -109,7 +110,7 @@ function MediaLibrary() {
           <div key={m.id} draggable
             className={`media-item ${selected.includes(m.id) ? 'selected' : ''}`}
             onDragStart={(e) => setDragData(e, m)}
-            onClick={(e) => toggle(m.id, e.metaKey || e.shiftKey)}
+            onClick={(e) => toggle(m.id, e.metaKey || (WIN && e.ctrlKey) || e.shiftKey)}
             onDoubleClick={() => appendToVideo([m])}
             {...probeOn(() => { const p = useEditor.getState().project; return wholeProject({ ...p, clips: [clipFromMedia(m, 'video', 0, p)] }); })}
             title={`${m.name}\nDoppelklick oder +: ans Ende des Videos · ⌘-Klick: mehrere auswählen`}>

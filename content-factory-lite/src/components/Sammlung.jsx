@@ -1,5 +1,6 @@
 // Library: alle Bilder, Videos, Sticker, Animationen und Töne an einem Ort, nach Datum.
 // Eigene Dateien, weitere Ordner und die bewegten Vorlagen.
+import { WIN } from '../lib/system.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Player, Thumbnail } from '@remotion/player';
@@ -87,7 +88,7 @@ function Detail({ item: i, source, reload, own }) {
           {paper ? <button className="btn primary" onClick={look}><ExternalLink size={16} /> Öffnen</button> : <button className="btn primary" disabled={busy} onClick={go(() => useInVideo([i]))}><Plus size={16} /> Ins Video</button>}
           {big && <button className="btn" disabled={busy} onClick={go(() => useInVideo([i], 'overlay'))} title="Liegt am Zeitzeiger über dem Video"><PictureInPicture2 size={16} /> Als Einblendung</button>}
           {i.art === 'bild' && <button className="btn" onClick={() => { close(); openTool('sticker', i); }}><Sticker size={16} /> Sticker daraus machen</button>}
-          {i.art === 'bild' && <button className="btn" onClick={() => { close(); openTool('frei', i); }}><Eraser size={16} /> Hintergrund entfernen</button>}
+          {i.art === 'bild' && !WIN && <button className="btn" onClick={() => { close(); openTool('frei', i); }}><Eraser size={16} /> Hintergrund entfernen</button>}
           {i.art === 'video' && <button className="btn" onClick={() => { close(); openTool('video', i); }}><Film size={16} /> Kleiner, Ton, GIF …</button>}
           {(i.art === 'animation' || i.art === 'sticker') && !['sticker', 'memes'].includes(i.quelle) && <button className="btn" disabled={busy} onClick={asSticker}><Sticker size={16} /> Zu meinen Stickern</button>}
           <button className="btn" onClick={move}><FolderInput size={16} /> Bereich ändern</button>

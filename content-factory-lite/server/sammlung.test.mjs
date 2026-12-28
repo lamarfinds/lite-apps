@@ -17,7 +17,7 @@ let server;
 before(async () => {
   fs.mkdirSync(path.join(DATA, 'exports'), { recursive: true });
   execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=25:d=2', '-f', 'lavfi', '-i', 'sine=d=2', '-shortest', '-pix_fmt', 'yuv420p', path.join(DATA, 'exports', '2026-12-27_mein-video_shorts.mp4')]);
-  server = spawn(process.execPath, [path.join(import.meta.dirname, 'index.js')], { env: { ...process.env, HOME, CF_DATA_DIR: DATA, CF_CONFIG: path.join(dir, 'config', 'config.json'), CF_PORT: PORT, CF_HANDY_PORT: FERN }, stdio: ['ignore', 'pipe', 'inherit'] });
+  server = spawn(process.execPath, [path.join(import.meta.dirname, 'index.js')], { env: { ...process.env, HOME, USERPROFILE: HOME, CF_DATA_DIR: DATA, CF_CONFIG: path.join(dir, 'config', 'config.json'), CF_PORT: PORT, CF_HANDY_PORT: FERN }, stdio: ['ignore', 'pipe', 'inherit'] });
   for (let i = 0; i < 100; i++) { try { await fetch(`${base}/api/handy`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
   throw new Error('Server startet nicht');
 });

@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { H264, WIN, ffmpegError, spawn } from './system.js';
 
 const PICTURE = /\.(jpe?g|png|webp|heic|heif)$/i;
 const FILM = /\.(mp4|mov|m4v|webm)$/i;
@@ -50,11 +50,10 @@ export function setupTools({ app, dirs, vision, run, probe, library, freeFile, n
       let err = '';
       p.stdout.on('data', (d) => { const m = String(d).match(/out_time_us=(\d+)/g); if (m) job.progress = Math.min(0.99, Number(m.at(-1).slice(12)) / 1e6 / Math.max(0.1, seconds)); });
       p.stderr.on('data', (d) => { err += d; });
-      p.on('error', (e) => no(e.code === 'ENOENT' ? new Error('FFmpeg fehlt auf dem Mac (Terminal: brew install ffmpeg).') : e));
-      p.on('close', (code) => (code === 0 ? ok() : no(new Error(job.status === 'cancelled' ? 'Abgebrochen' : err.trim().split('\n').pop() || 'Hat nicht geklappt'))));
+      p.on('error', (e) => no(e.code === 'ENOENT' ? new Error(WIN ? 'FFmpeg fehlt (Eingabeaufforderung: winget install ffmpeg).' : 'FFmpeg fehlt auf dem Mac (Terminal: brew install ffmpeg).') : e));
+      p.on('close', (code) => (code === 0 ? ok() : no(new Error(job.status === 'cancelled' ? 'Abgebrochen' : ffmpegError(err).trim().split('\n').pop() || 'Hat nicht geklappt'))));
     });
   }
-  const H264 = process.platform === 'darwin' ? ['-c:v', 'h264_videotoolbox', '-allow_sw', '1'] : ['-c:v', 'libx264', '-preset', 'veryfast'];
 
   app.post('/api/werkzeug/video', async (req, res) => {
     try {

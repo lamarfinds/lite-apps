@@ -29,7 +29,7 @@ async function startMove() {
 const reveal = () => api.post('/api/storage/reveal', {}).catch(() => {});
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 // /Users/name/Movies/Content Factory Lite → Filme › Content Factory Lite
-export const prettyPath = (p = '') => p
+export const prettyPath = (p = '') => p.replaceAll('\\', '/').replace(/^[A-Z]:\/Users\/[^/]+(?=\/Videos)/i, '')
   .replace(/^\/Users\/[^/]+\/Movies/, 'Filme').replace(/^\/Users\/[^/]+\/Desktop/, 'Schreibtisch')
   .replace(/^\/Users\/[^/]+\/Documents/, 'Dokumente').replace(/^\/Users\/[^/]+/, 'Benutzerordner')
   .split('/').filter(Boolean).join(' › ');

@@ -1,5 +1,6 @@
 // Untertitel-Tab: automatisch erstellen (Whisper lokal), Stil wählen und frei anpassen, eigene Stile speichern, Text korrigieren.
 // Der zuletzt eingestellte Stil (useUi.captionStyle + captionCustom) gilt auch für neue Untertitel in anderen Projekten.
+import { WIN } from '../lib/system.js';
 import { memo, useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { AbsoluteFill } from 'remotion';
@@ -264,13 +265,13 @@ export default function CaptionsPanel() {
 
   return (
     <div className="captions-panel">
-      {!first && <p className="muted small hint-line">Erkennt, was in deinen Videos gesprochen wird. Läuft nur auf deinem Mac.</p>}
-      <div className="caption-create">
+      {!first && <p className="muted small hint-line">{WIN ? 'Automatische Untertitel gibt es nur in der Fassung für macOS. Texte setzt du im Reiter „Text“ von Hand.' : 'Erkennt, was in deinen Videos gesprochen wird. Läuft nur auf deinem Mac.'}</p>}
+      {!WIN && <div className="caption-create">
         <select value={captionLang} onChange={(e) => useUi.setState({ captionLang: e.target.value })} disabled={busy} aria-label="Sprache im Video">
           {LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <button className={`btn ${first ? '' : 'primary'}`} onClick={create} disabled={busy}>{first ? 'Neu erstellen' : 'Untertitel erstellen'}</button>
-      </div>
+      </div>}
       {busy && (
         <div className="cutout-progress">
           <span>{job.phase === 'download' ? 'Sprache wird einmalig geladen …' : job.phase === 'transcribe' ? 'Sprache erkennen …' : 'Starte …'}</span>

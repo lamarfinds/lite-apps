@@ -15,5 +15,5 @@ const trennen = (dir) => {
   }
 };
 
-module.exports = async ({ appOutDir }) => trennen(appOutDir);
+module.exports = async ({ appOutDir, electronPlatformName }) => { if (electronPlatformName === 'darwin') trennen(appOutDir); };
 module.exports.trennen = trennen;

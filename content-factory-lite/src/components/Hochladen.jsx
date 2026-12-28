@@ -1,4 +1,5 @@
 // Hochladen in die Library: jede Art von Datei, vom Mac, Handy oder iPad, in den gewünschten Bereich.
+import { WIN } from '../lib/system.js';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Plus, Upload, X } from 'lucide-react';
@@ -53,7 +54,7 @@ export function UploadDialog() {
           {[...BEREICHE, ...own].map((b) => <button key={b} role="radio" aria-checked={to === b} onClick={() => setTo(b)}>{b}</button>)}
           <button onClick={async () => { try { const n = await newBereich(); if (n) { setOwn((o) => [...new Set([...o, n])]); setTo(n); } } catch (e) { toast(e.message); } }}><Plus size={13} /> Neu</button>
         </div></div>
-        {photos && <label className="field toggle"><input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /><span>Hintergrund entfernen und als Sticker ablegen</span></label>}
+        {photos && !WIN && <label className="field toggle"><input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /><span>Hintergrund entfernen und als Sticker ablegen</span></label>}
         <button className="btn primary full" disabled={busy} onClick={save} style={busy ? { '--teil': `${Math.round((part ?? 1) * 100)}%` } : undefined} data-teil={busy || undefined}>{busy ? (part != null && part < 1 ? `Lädt hoch … ${Math.round(part * 100)} %` : 'Wird abgelegt …') : 'Ablegen'}</button>
       </div>
     </div>

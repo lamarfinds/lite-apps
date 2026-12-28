@@ -1,3 +1,4 @@
+import { WIN } from '../lib/system.js';
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { triggerSticker, useLibrary } from '../state/library.js';
@@ -68,10 +69,10 @@ function StickerImport({ stickers }) {
             onChange={(e) => setCategory(e.target.value)} />
           <datalist id="sticker-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
         </label>
-        <label className="field toggle" title="Bei Fotos: Person oder Gegenstand automatisch ausschneiden">
+        {!WIN && <label className="field toggle" title="Bei Fotos: Person oder Gegenstand automatisch ausschneiden">
           <input type="checkbox" checked={cutout} onChange={(e) => setCutout(e.target.checked)} />
           <span>Hintergrund entfernen</span>
-        </label>
+        </label>}
       </div>
     </div>
   );

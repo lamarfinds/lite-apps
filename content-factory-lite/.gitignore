@@ -1,0 +1,9 @@
+# entsteht neu: ./bauen.sh
+node_modules
+node_modules.nosync
+dist
+dist-render
+release
+bin
+electron/data-dir.json
+.DS_Store

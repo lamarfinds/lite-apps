@@ -1,0 +1,84 @@
+{
+  "name": "content-factory-lite",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {},
+  "dependencies": {
+    "@remotion/effects": "4.0.550",
+    "@remotion/gif": "^4.0.550",
+    "@remotion/media": "4.0.550",
+    "@remotion/player": "^4.0.550",
+    "@remotion/renderer": "^4.0.550",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "lucide-react": "^1.94.0",
+    "multer": "^2.5.0",
+    "qrcode-generator": "2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@remotion/bundler": "^4.0.550",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "vite": "^8.4.4"
+  },
+  "main": "electron/main.cjs",
+  "productName": "Content Factory Lite",
+  "build": {
+    "appId": "local.contentfactory.lite",
+    "productName": "Content Factory Lite",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "server/**",
+      "src/**",
+      "dist/**",
+      "dist-render/**",
+      "assets/**",
+      "package.json",
+      "tsconfig.json",
+      "!src/**/*.test.mjs",
+      "!server/*.test.mjs",
+      "!src/**/*.md",
+      "LIZENZEN.txt"
+    ],
+    "asar": false,
+    "afterPack": "scripts/namen.cjs",
+    "mac": {
+      "target": "dir",
+      "icon": "build/icon.png",
+      "category": "public.app-category.video",
+      "extendInfo": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "local.contentfactory.lite",
+            "CFBundleURLSchemes": [
+              "contentfactorylite"
+            ]
+          }
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "In die Library legen",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.movie",
+              "public.image",
+              "public.audio",
+              "com.adobe.pdf"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+Content Factory Lite enthält Programme und Dateien von anderen. Ihre Lizenztexte liegen in der App
+(Rechtsklick auf die App, „Paketinhalt zeigen“, Contents/Resources).
+
+Remotion (Video-Vorschau und Export): eigene Lizenz, app/node_modules/remotion/LICENSE.md
+  Kostenlos für Privatpersonen und Firmen mit bis zu 3 Leuten. Größere Firmen brauchen eine bezahlte Lizenz: remotion.dev/license
+FFmpeg (kommt mit Remotion): GPL Version 2 oder neuer. Quelltext: ffmpeg.org und github.com/remotion-dev/remotion
+Electron: MIT, LICENSE.electron.txt. Chromium: LICENSES.chromium.html
+React, Zustand, Express, Multer, Lucide und weitere Bausteine: app/node_modules/<Name>/LICENSE
+JSZip: MIT oder GPL Version 3
+Schriften (Anton, Inter, Montserrat, Permanent Marker, Silkscreen, Space Grotesk, Space Mono): app/assets/fonts/Lizenzen
+Sticker „Fluent“ von Microsoft: MIT, app/assets/stickers/Fluent/LIZENZ.txt

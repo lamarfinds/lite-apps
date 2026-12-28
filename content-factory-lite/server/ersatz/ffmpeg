@@ -1,0 +1,10 @@
+#!/bin/sh
+# Springt ein, wenn auf dem Mac kein eigenes FFmpeg liegt. Diese Fassung kommt mit Remotion und kann nicht alles.
+D="$(cd "$(dirname "$0")/../../node_modules/@remotion/compositor-darwin-arm64" && pwd)"
+export DYLD_LIBRARY_PATH="$D"
+"$D/ffmpeg" "$@" <&0 &
+p=$!
+trap 'kill $p 2>/dev/null' TERM INT
+wait $p; c=$?
+[ $c = 0 ] || echo "Das hat nicht geklappt. Manche Funktionen brauchen das ganze FFmpeg (Terminal: brew install ffmpeg)." >&2
+exit $c
